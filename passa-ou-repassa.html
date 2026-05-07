@@ -1,0 +1,567 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Passa ou Repassa</title>
+
+<!-- pdf.js via CDN (funciona offline após primeiro carregamento) -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+
+<style>
+/* ─── RESET & VARIÁVEIS ─────────────────────────────────────── */
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+:root {
+  --bg:        #0d0f1a;
+  --surface:   #151929;
+  --border:    #252a40;
+  --accent:    #f5c518;
+  --accent2:   #e84855;
+  --text:      #e8eaf0;
+  --muted:     #6b7280;
+  --green:     #22c55e;
+  --radius:    16px;
+  --font-head: 'Georgia', serif;
+  --font-body: 'Trebuchet MS', sans-serif;
+}
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-body);
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 32px 24px;
+}
+
+/* ─── TÍTULO ────────────────────────────────────────────────── */
+h1 {
+  font-family: var(--font-head);
+  font-size: clamp(2rem, 5vw, 3.2rem);
+  letter-spacing: .04em;
+  color: var(--accent);
+  text-align: center;
+  margin-bottom: 8px;
+  text-shadow: 0 0 40px rgba(245,197,24,.3);
+}
+
+.subtitle {
+  color: var(--muted);
+  font-size: .95rem;
+  margin-bottom: 36px;
+  text-align: center;
+}
+
+/* ─── WRAPPER CENTRAL ───────────────────────────────────────── */
+.container {
+  width: 100%;
+  max-width: 860px;
+}
+
+/* ─── TELA DE UPLOAD ────────────────────────────────────────── */
+#upload-screen {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 20px;
+}
+
+.drop-zone {
+  width: 100%;
+  border: 2px dashed var(--border);
+  border-radius: var(--radius);
+  padding: 64px 32px;
+  text-align: center;
+  cursor: pointer;
+  transition: border-color .2s, background .2s;
+  background: var(--surface);
+}
+.drop-zone:hover, .drop-zone.drag-over {
+  border-color: var(--accent);
+  background: #1c2035;
+}
+.drop-zone svg { opacity: .5; margin-bottom: 16px; }
+.drop-zone p  { color: var(--muted); font-size: 1.1rem; }
+.drop-zone strong { color: var(--accent); }
+
+#file-input { display: none; }
+
+.btn-upload {
+  background: var(--accent);
+  color: #000;
+  border: none;
+  border-radius: 10px;
+  padding: 16px 40px;
+  font-size: 1.1rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: opacity .15s, transform .1s;
+}
+.btn-upload:hover { opacity: .88; transform: translateY(-1px); }
+
+#upload-status {
+  font-size: .9rem;
+  color: var(--muted);
+  min-height: 1.4em;
+  text-align: center;
+}
+#upload-status.error { color: var(--accent2); }
+#upload-status.ok    { color: var(--green); }
+
+/* ─── TELA DE JOGO ──────────────────────────────────────────── */
+#game-screen { display: none; flex-direction: column; gap: 24px; }
+
+/* Barra de progresso */
+.progress-bar {
+  background: var(--surface);
+  border-radius: 100px;
+  height: 10px;
+  overflow: hidden;
+}
+.progress-fill {
+  height: 100%;
+  background: linear-gradient(90deg, var(--accent), #f97316);
+  border-radius: 100px;
+  transition: width .4s ease;
+}
+
+.progress-info {
+  display: flex;
+  justify-content: space-between;
+  font-size: .9rem;
+  color: var(--muted);
+  margin-top: 8px;
+}
+
+/* Card de pergunta */
+.card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 40px 48px;
+  position: relative;
+}
+
+.card-label {
+  font-size: .78rem;
+  font-weight: 700;
+  letter-spacing: .12em;
+  text-transform: uppercase;
+  color: var(--accent);
+  margin-bottom: 16px;
+}
+
+.card-text {
+  font-size: clamp(1.25rem, 3vw, 1.75rem);
+  line-height: 1.5;
+  font-family: var(--font-head);
+}
+
+/* Card de resposta */
+.answer-card {
+  background: #0a1f14;
+  border: 1px solid #1a4a2e;
+  border-radius: var(--radius);
+  padding: 32px 48px;
+  overflow: hidden;
+  max-height: 0;
+  opacity: 0;
+  transition: max-height .4s ease, opacity .3s ease, padding .3s ease;
+}
+.answer-card.visible {
+  max-height: 400px;
+  opacity: 1;
+}
+.answer-card .card-label { color: var(--green); }
+.answer-card .card-text  { color: #86efac; }
+
+/* Fim de jogo */
+.end-card {
+  text-align: center;
+  padding: 64px 48px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  display: none;
+}
+.end-card .trophy { font-size: 4rem; margin-bottom: 16px; }
+.end-card h2 {
+  font-family: var(--font-head);
+  font-size: 2rem;
+  color: var(--accent);
+  margin-bottom: 8px;
+}
+.end-card p { color: var(--muted); margin-bottom: 32px; }
+
+/* ─── BOTÕES ─────────────────────────────────────────────────── */
+.btn-row {
+  display: flex;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.btn {
+  flex: 1;
+  min-width: 160px;
+  padding: 18px 24px;
+  border: none;
+  border-radius: 12px;
+  font-size: 1.05rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: opacity .15s, transform .1s;
+  letter-spacing: .02em;
+}
+.btn:hover  { opacity: .85; transform: translateY(-2px); }
+.btn:active { transform: translateY(0); }
+.btn:disabled { opacity: .35; cursor: not-allowed; transform: none; }
+
+.btn-primary   { background: var(--accent);  color: #000; }
+.btn-secondary { background: #1f2640; color: var(--text); border: 1px solid var(--border); }
+.btn-danger    { background: var(--accent2); color: #fff; }
+
+/* ─── LOADER ─────────────────────────────────────────────────── */
+#loader {
+  display: none;
+  align-items: center;
+  gap: 12px;
+  color: var(--muted);
+  font-size: .95rem;
+}
+.spinner {
+  width: 22px; height: 22px;
+  border: 3px solid var(--border);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: spin .7s linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* ─── RESPONSIVO ─────────────────────────────────────────────── */
+@media (max-width: 560px) {
+  .card, .answer-card { padding: 28px 24px; }
+  .btn { min-width: 100%; }
+}
+</style>
+</head>
+<body>
+
+<h1>🎯 Passa ou Repassa</h1>
+<p class="subtitle">Carregue um PDF com perguntas e respostas para começar</p>
+
+<div class="container">
+
+  <!-- ── TELA DE UPLOAD ── -->
+  <div id="upload-screen">
+
+    <div class="drop-zone" id="drop-zone" onclick="document.getElementById('file-input').click()">
+      <!-- Ícone PDF -->
+      <svg width="56" height="56" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+        <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+        <polyline points="14 2 14 8 20 8"/>
+        <line x1="9" y1="12" x2="15" y2="12"/>
+        <line x1="9" y1="16" x2="13" y2="16"/>
+      </svg>
+      <p>Arraste seu PDF aqui ou clique para selecionar</p>
+      <p style="margin-top:8px;font-size:.85rem;">
+        O arquivo deve conter pares no formato:<br>
+        <strong>Pergunta: ...</strong> / <strong>Resposta: ...</strong>
+      </p>
+    </div>
+
+    <input type="file" id="file-input" accept=".pdf" />
+
+    <div id="loader">
+      <div class="spinner"></div>
+      Lendo PDF, aguarde…
+    </div>
+
+    <p id="upload-status"></p>
+  </div>
+
+  <!-- ── TELA DE JOGO ── -->
+  <div id="game-screen">
+
+    <!-- Progresso -->
+    <div>
+      <div class="progress-bar"><div class="progress-fill" id="progress-fill"></div></div>
+      <div class="progress-info">
+        <span id="progress-text">Pergunta 1 de 10</span>
+        <span id="remaining-text">9 restantes</span>
+      </div>
+    </div>
+
+    <!-- Card de pergunta (oculto quando fim do jogo) -->
+    <div id="question-card" class="card">
+      <div class="card-label">Pergunta</div>
+      <div class="card-text" id="question-text"></div>
+    </div>
+
+    <!-- Card de resposta (oculto por padrão) -->
+    <div id="answer-card" class="answer-card">
+      <div class="card-label">✔ Resposta</div>
+      <div class="card-text" id="answer-text"></div>
+    </div>
+
+    <!-- Card fim de jogo -->
+    <div id="end-card" class="end-card">
+      <div class="trophy">🏆</div>
+      <h2>Fim do Jogo!</h2>
+      <p>Todas as perguntas foram usadas. Ótima partida!</p>
+    </div>
+
+    <!-- Botões -->
+    <div class="btn-row" id="btn-row">
+      <button class="btn btn-primary"   id="btn-show">👁 Mostrar Resposta</button>
+      <button class="btn btn-secondary" id="btn-next" disabled>Próxima →</button>
+      <button class="btn btn-danger"    id="btn-restart">↺ Reiniciar</button>
+    </div>
+
+  </div>
+
+</div>
+
+<script>
+/* ═══════════════════════════════════════════════════════════════
+   CONFIGURAÇÃO DO pdf.js
+═══════════════════════════════════════════════════════════════ */
+pdfjsLib.GlobalWorkerOptions.workerSrc =
+  'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+
+/* ═══════════════════════════════════════════════════════════════
+   ESTADO DO JOGO
+═══════════════════════════════════════════════════════════════ */
+let allQuestions  = [];   // [{question, answer}, ...]
+let shuffled      = [];   // cópia embaralhada para a partida
+let currentIndex  = 0;
+let answerVisible = false;
+
+/* ═══════════════════════════════════════════════════════════════
+   ELEMENTOS DOM
+═══════════════════════════════════════════════════════════════ */
+const uploadScreen  = document.getElementById('upload-screen');
+const gameScreen    = document.getElementById('game-screen');
+const fileInput     = document.getElementById('file-input');
+const dropZone      = document.getElementById('drop-zone');
+const uploadStatus  = document.getElementById('upload-status');
+const loader        = document.getElementById('loader');
+
+const progressFill  = document.getElementById('progress-fill');
+const progressText  = document.getElementById('progress-text');
+const remainingText = document.getElementById('remaining-text');
+const questionCard  = document.getElementById('question-card');
+const questionText  = document.getElementById('question-text');
+const answerCard    = document.getElementById('answer-card');
+const answerText    = document.getElementById('answer-text');
+const endCard       = document.getElementById('end-card');
+const btnRow        = document.getElementById('btn-row');
+
+const btnShow    = document.getElementById('btn-show');
+const btnNext    = document.getElementById('btn-next');
+const btnRestart = document.getElementById('btn-restart');
+
+/* ═══════════════════════════════════════════════════════════════
+   DRAG & DROP
+═══════════════════════════════════════════════════════════════ */
+dropZone.addEventListener('dragover', e => {
+  e.preventDefault();
+  dropZone.classList.add('drag-over');
+});
+dropZone.addEventListener('dragleave', () => dropZone.classList.remove('drag-over'));
+dropZone.addEventListener('drop', e => {
+  e.preventDefault();
+  dropZone.classList.remove('drag-over');
+  const file = e.dataTransfer.files[0];
+  if (file) handleFile(file);
+});
+
+fileInput.addEventListener('change', () => {
+  if (fileInput.files[0]) handleFile(fileInput.files[0]);
+});
+
+/* ═══════════════════════════════════════════════════════════════
+   LEITURA DO PDF
+═══════════════════════════════════════════════════════════════ */
+async function handleFile(file) {
+  // Validação básica
+  if (file.type !== 'application/pdf' && !file.name.endsWith('.pdf')) {
+    setStatus('Arquivo inválido. Selecione um PDF.', 'error');
+    return;
+  }
+
+  setStatus('', '');
+  loader.style.display = 'flex';
+
+  try {
+    const arrayBuffer = await file.arrayBuffer();
+    const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
+
+    // Extrai texto de todas as páginas
+    let fullText = '';
+    for (let p = 1; p <= pdf.numPages; p++) {
+      const page    = await pdf.getPage(p);
+      const content = await page.getTextContent();
+      const pageText = content.items.map(i => i.str).join(' ');
+      fullText += pageText + '\n';
+    }
+
+    const pairs = parsePairs(fullText);
+
+    if (pairs.length === 0) {
+      setStatus(
+        'Nenhum par "Pergunta / Resposta" encontrado no PDF. ' +
+        'Verifique o formato: cada pergunta deve começar com "Pergunta:" e ' +
+        'cada resposta com "Resposta:".',
+        'error'
+      );
+      loader.style.display = 'none';
+      return;
+    }
+
+    allQuestions = pairs;
+    loader.style.display = 'none';
+    setStatus(`✔ ${pairs.length} pergunta(s) carregada(s)!`, 'ok');
+
+    // Pequeno delay para o usuário ver a mensagem antes de entrar no jogo
+    setTimeout(startGame, 800);
+
+  } catch (err) {
+    loader.style.display = 'none';
+    setStatus('Erro ao ler o PDF. O arquivo pode estar corrompido ou protegido.', 'error');
+    console.error(err);
+  }
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   PARSER DE PARES (Pergunta: ... / Resposta: ...)
+   Suporta múltiplas perguntas no mesmo arquivo.
+═══════════════════════════════════════════════════════════════ */
+function parsePairs(text) {
+  const pairs = [];
+
+  /*
+    Estratégia:
+    1. Normaliza espaços extras do pdf.js
+    2. Usa regex global para capturar blocos Pergunta→Resposta
+       (lookahead para garantir que a resposta termine antes
+       da próxima "Pergunta:" ou no fim do texto)
+  */
+  const normalized = text
+    .replace(/\r/g, '')
+    .replace(/[ \t]+/g, ' ')         // múltiplos espaços → um
+    .replace(/\n{3,}/g, '\n\n');     // múltiplas linhas em branco → duas
+
+  // Regex: captura "Pergunta: <texto>" e "Resposta: <texto>"
+  // Flags: i (case insensitive), s (dotAll para múltiplas linhas)
+  const re = /Pergunta\s*:\s*([\s\S]+?)Resposta\s*:\s*([\s\S]+?)(?=Pergunta\s*:|$)/gi;
+
+  let match;
+  while ((match = re.exec(normalized)) !== null) {
+    const q = match[1].trim().replace(/\s+/g, ' ');
+    const a = match[2].trim().replace(/\s+/g, ' ');
+    if (q && a) pairs.push({ question: q, answer: a });
+  }
+
+  return pairs;
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   LÓGICA DO JOGO
+═══════════════════════════════════════════════════════════════ */
+function startGame() {
+  // Embaralha uma cópia (não altera allQuestions)
+  shuffled = shuffle([...allQuestions]);
+  currentIndex  = 0;
+  answerVisible = false;
+
+  uploadScreen.style.display = 'none';
+  gameScreen.style.display   = 'flex';
+
+  showQuestion();
+}
+
+function showQuestion() {
+  const total = shuffled.length;
+
+  // Exibe fim de jogo quando esgotadas
+  if (currentIndex >= total) {
+    questionCard.style.display = 'none';
+    answerCard.classList.remove('visible');
+    endCard.style.display      = 'block';
+    btnShow.disabled           = true;
+    btnNext.disabled           = true;
+    updateProgress(total, total);
+    return;
+  }
+
+  const item = shuffled[currentIndex];
+  questionText.textContent = item.question;
+  answerText.textContent   = item.answer;
+
+  // Oculta resposta
+  answerCard.classList.remove('visible');
+  answerVisible = false;
+  btnShow.disabled = false;
+  btnNext.disabled = true;
+
+  questionCard.style.display = 'block';
+  endCard.style.display      = 'none';
+
+  updateProgress(currentIndex + 1, total);
+}
+
+function updateProgress(current, total) {
+  const pct = total > 0 ? ((current) / total) * 100 : 0;
+  progressFill.style.width  = pct + '%';
+  progressText.textContent  = `Pergunta ${current} de ${total}`;
+  remainingText.textContent = `${total - current} restante(s)`;
+}
+
+/* ─── Botões ─────────────────────────────────────────────────── */
+btnShow.addEventListener('click', () => {
+  if (answerVisible) return;
+  answerVisible = true;
+  answerCard.classList.add('visible');
+  btnShow.disabled = true;
+  btnNext.disabled = false;
+});
+
+btnNext.addEventListener('click', () => {
+  if (!answerVisible) return;   // segurança: só avança após mostrar resposta
+  currentIndex++;
+  showQuestion();
+});
+
+btnRestart.addEventListener('click', () => {
+  // Reinicia com nova ordem aleatória
+  shuffled = shuffle([...allQuestions]);
+  currentIndex  = 0;
+  answerVisible = false;
+  questionCard.style.display = 'block';
+  endCard.style.display      = 'none';
+  showQuestion();
+});
+
+/* ═══════════════════════════════════════════════════════════════
+   UTILITÁRIOS
+═══════════════════════════════════════════════════════════════ */
+
+// Embaralha array in-place (Fisher-Yates)
+function shuffle(arr) {
+  for (let i = arr.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [arr[i], arr[j]] = [arr[j], arr[i]];
+  }
+  return arr;
+}
+
+function setStatus(msg, type) {
+  uploadStatus.textContent  = msg;
+  uploadStatus.className    = type;
+}
+</script>
+</body>
+</html>
